@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>销售与 CRM 运营大屏</title>
+	<style>
+		:root {
+			--bg: #0b1220;
+			--panel: rgba(20, 28, 46, 0.72);
+			--panel-border: rgba(0, 185, 255, 0.65);
+			--text: #e8f3ff;
+			--muted: #9fb3c8;
+			--accent: #00c2ff;
+			--accent-2: #29f0b4;
+			--warn: #ffdd57;
+			--danger: #ff6b6b;
+			--ok: #52ffad;
+		}
+
+		* { box-sizing: border-box; }
+		html, body { height: 100%; }
+		body {
+			margin: 0;
+			background: radial-gradient(1200px 800px at 50% 20%, #111a2e 0%, var(--bg) 55%, #050a14 100%);
+			color: var(--text);
+			font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, PingFang SC, Hiragino Sans GB, Microsoft YaHei, Helvetica Neue, Arial, Noto Sans, "sans-serif";
+			user-select: none;
+			overflow: hidden;
+		}
+
+		.header {
+			position: absolute;
+			top: 0; left: 0; right: 0;
+			padding: 1.2vh 2vw;
+			text-align: center;
+			pointer-events: none;
+			z-index: 10;
+		}
+		.header h1 {
+			margin: 0;
+			font-weight: 700;
+			letter-spacing: 0.12em;
+			font-size: 2.2vh;
+			text-shadow: 0 0 12px rgba(0, 194, 255, 0.55);
+		}
+
+		.dashboard {
+			height: 100vh;
+			padding: 6.5vh 1.2vw 1.4vh 1.2vw;
+			display: grid;
+			grid-template-columns: 26vw 48vw 26vw;
+			grid-template-rows: 28vh 44vh 28vh;
+			gap: 1.2vh 1.2vw;
+		}
+
+		.panel {
+			position: relative;
+			background: linear-gradient(180deg, rgba(39, 53, 92, 0.22) 0%, rgba(19, 26, 44, 0.55) 100%);
+			border: 1px solid rgba(0, 194, 255, 0.25);
+			border-radius: 10px;
+			box-shadow:
+				0 0 0 1px rgba(0, 194, 255, 0.12) inset,
+				0 12px 32px rgba(0, 0, 0, 0.35),
+				0 0 24px rgba(0, 194, 255, 0.08) inset;
+			overflow: hidden;
+		}
+		.panel:before {
+			content: "";
+			position: absolute; inset: 0;
+			background: radial-gradient(600px 240px at 10% 0%, rgba(0, 194, 255, 0.12), transparent 50%),
+				radial-gradient(800px 240px at 90% 0%, rgba(41, 240, 180, 0.06), transparent 60%);
+			pointer-events: none;
+		}
+		.panel-title {
+			position: absolute; left: 1rem; top: 0.6rem;
+			font-size: 1.8vh;
+			color: #d7e6ff;
+			letter-spacing: 0.08em;
+			z-index: 2;
+		}
+		.panel-title .sub { color: var(--muted); font-weight: 400; margin-left: 0.5rem; }
+
+		.panel-content { position: absolute; inset: 3.6vh 1.2vw 1vh 1.2vw; }
+
+		/* Top-left KPIs */
+		.kpi-row {
+			display: grid;
+			grid-template-columns: repeat(3, 1fr);
+			gap: 0.8rem;
+			margin-bottom: 0.6rem;
+		}
+		.kpi {
+			background: linear-gradient(180deg, rgba(17, 26, 46, 0.6), rgba(14, 20, 36, 0.6));
+			border: 1px solid rgba(0, 194, 255, 0.15);
+			border-radius: 8px;
+			padding: 0.65rem 0.8rem;
+		}
+		.kpi .label { color: var(--muted); font-size: 1.4vh; }
+		.kpi .value { font-size: 2.2vh; font-weight: 700; margin-top: 0.2rem; }
+		.kpi .value.ok { color: var(--ok); }
+		.kpi .value.warn { color: var(--warn); }
+		.kpi .value.danger { color: var(--danger); }
+
+		.chart { width: 100%; height: 100%; }
+
+		/* Top-right summary */
+		.crm-row {
+			display: grid;
+			grid-template-columns: 2fr 1.4fr;
+			gap: 0.8rem;
+			height: 100%;
+		}
+		.crm-kpis {
+			display: grid;
+			grid-template-rows: 1fr 1fr;
+			gap: 0.8rem;
+		}
+		.crm-card { @apply .kpi; }
+		.crm-card { background: linear-gradient(180deg, rgba(17,26,46,0.6), rgba(14,20,36,0.6)); border: 1px solid rgba(0,194,255,0.15); border-radius: 8px; padding: 0.65rem 0.8rem; }
+		.crm-card .label { color: var(--muted); font-size: 1.4vh; }
+		.crm-card .value { font-size: 2.2vh; font-weight: 700; margin-top: 0.2rem; color: var(--accent-2); }
+
+		/* Bottom-right ranking title marker */
+		.badge { display: inline-block; padding: 0.1rem 0.5rem; font-size: 1.2vh; border: 1px solid rgba(0, 194, 255, 0.35); border-radius: 999px; color: var(--accent); margin-left: 0.5rem; }
+
+		/* Small helpers */
+		.flex { display: flex; align-items: center; }
+		.justify-between { justify-content: space-between; }
+		.dim { color: var(--muted); }
+
+		/* Hide scrollbar in panels if any */
+		.panel-content::-webkit-scrollbar { display: none; }
+	</style>
+	<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+</head>
+<body>
+	<div class="header">
+		<h1>销售与 CRM 运营大屏</h1>
+	</div>
+
+	<div class="dashboard">
+		<!-- Top Left -->
+		<section id="panel-top-left" class="panel" style="grid-column: 1; grid-row: 1;">
+			<div class="panel-title">月度订单与产品占比</div>
+			<div class="panel-content">
+				<div class="kpi-row">
+					<div class="kpi">
+						<div class="label">投保金额（本月）</div>
+						<div id="kpi-insured" class="value ok">¥ 0</div>
+					</div>
+					<div class="kpi">
+						<div class="label">退保金额（本月）</div>
+						<div id="kpi-cancelled" class="value warn">¥ 0</div>
+					</div>
+					<div class="kpi">
+						<div class="label">理赔金额（本月）</div>
+						<div id="kpi-claims" class="value danger">¥ 0</div>
+					</div>
+				</div>
+				<div id="chart-product-share" class="chart" style="height: calc(100% - 5.6rem);"></div>
+			</div>
+		</section>
+
+		<!-- Top Right -->
+		<section id="panel-top-right" class="panel" style="grid-column: 3; grid-row: 1;">
+			<div class="panel-title">CRM 呼出与接通<span id="crm-badge" class="badge">月度</span></div>
+			<div class="panel-content">
+				<div class="crm-row">
+					<div class="crm-kpis">
+						<div class="crm-card">
+							<div class="label">呼出总数（本月）</div>
+							<div id="kpi-outbound" class="value">0</div>
+						</div>
+						<div class="crm-card">
+							<div class="label">接通率</div>
+							<div id="kpi-connect-rate" class="value">0%</div>
+						</div>
+					</div>
+					<div id="chart-duration" class="chart"></div>
+				</div>
+			</div>
+		</section>
+
+		<!-- Bottom Left -->
+		<section id="panel-bottom-left" class="panel" style="grid-column: 1; grid-row: 3;">
+			<div class="panel-title">投保趋势（日内）：今天 / 昨天 / 七日均线</div>
+			<div class="panel-content">
+				<div id="chart-insured-trend" class="chart"></div>
+			</div>
+		</section>
+
+		<!-- Bottom Right -->
+		<section id="panel-bottom-right" class="panel" style="grid-column: 3; grid-row: 3;">
+			<div class="panel-title">销售排名 <span id="ranking-metric" class="badge">综合得分</span></div>
+			<div class="panel-content">
+				<div id="chart-ranking" class="chart"></div>
+			</div>
+		</section>
+
+		<!-- Center Map (spans middle column) -->
+		<section id="panel-center" class="panel" style="grid-column: 2; grid-row: 1 / span 3;">
+			<div class="panel-title">全国地图 · 线索 / 拨打 / 接通率 / 注册量</div>
+			<div class="panel-content">
+				<div id="chart-china-map" class="chart"></div>
+			</div>
+		</section>
+	</div>
+
+	<script>
+		// Utilities
+		function formatCurrency(number) {
+			try {
+				return '¥ ' + (number || 0).toLocaleString('zh-CN');
+			} catch (e) {
+				return '¥ ' + (number || 0);
+			}
+		}
+		function formatNumber(number) {
+			try {
+				return (number || 0).toLocaleString('zh-CN');
+			} catch (e) {
+				return String(number || 0);
+			}
+		}
+		function formatPercent(value, digits = 1) {
+			return (value * 100).toFixed(digits) + '%';
+		}
+		function randomBetween(min, max) {
+			return Math.random() * (max - min) + min;
+		}
+		function clamp(value, min, max) {
+			return Math.max(min, Math.min(max, value));
+		}
+
+		// ECharts instances
+		let chartProductShare, chartDuration, chartTrend, chartRanking, chartChina;
+		let currentRankingMetricIndex = 0; // 0: 综合得分, 1: 注册量, 2: 成单金额
+		const rankingMetrics = [
+			{ key: 'compositeScore', label: '综合得分' },
+			{ key: 'registrations', label: '注册量' },
+			{ key: 'dealAmount', label: '成单金额' }
+		];
+
+		// Mock Data Generator
+		function generateMockData() {
+			// KPIs (amounts in RMB)
+			const insuredAmount = Math.round(randomBetween(9_000_000, 38_000_000));
+			const cancelledAmount = Math.round(randomBetween(400_000, 3_000_000));
+			const claimsAmount = Math.round(randomBetween(1_000_000, 9_000_000));
+
+			// Product share (order counts)
+			const products = ['重疾险', '医疗险', '意外险', '寿险', '车险', '家财险'];
+			let productShare = products.map(name => ({ name, value: Math.round(randomBetween(200, 4000)) }));
+			const productTotal = productShare.reduce((s, p) => s + p.value, 0);
+			productShare = productShare.map(p => ({ ...p, percent: p.value / productTotal }));
+
+			// CRM metrics
+			const outboundTotal = Math.round(randomBetween(50_000, 240_000));
+			const connectRate = clamp(randomBetween(0.28, 0.62), 0, 1);
+			// Duration buckets: 0-30s, 30-60s, 1-5m, 5m+
+			let d0 = randomBetween(0.18, 0.35);
+			let d1 = randomBetween(0.15, 0.28);
+			let d2 = randomBetween(0.22, 0.35);
+			let d3 = Math.max(0.05, 1 - (d0 + d1 + d2));
+			const durationBuckets = [d0, d1, d2, d3].map(v => v / (d0 + d1 + d2 + d3));
+
+			// Insured trend (today/yesterday by hour)
+			const hours = Array.from({ length: 24 }, (_, i) => (i < 10 ? '0' + i : '' + i) + ':00');
+			const baseToday = randomBetween(800, 1400);
+			const baseYesterday = baseToday * randomBetween(0.8, 1.1);
+			const today = hours.map((_, idx) => Math.round(baseToday * (0.6 + Math.sin((idx / 24) * Math.PI) + randomBetween(-0.1, 0.1))));
+			const yesterday = hours.map((_, idx) => Math.round(baseYesterday * (0.55 + Math.sin((idx / 24) * Math.PI * 0.9) + randomBetween(-0.12, 0.12))));
+			const ma7 = hours.map((_, idx) => Math.round((today[idx] + yesterday[idx]) / 2 * randomBetween(0.95, 1.05)));
+
+			// Sellers
+			const sellerNames = ['张伟','王芳','李娜','刘洋','陈强','杨磊','赵敏','黄杰','周婷','吴刚','孙丽','马龙','胡静','何峰','郭媛'];
+			const sellers = sellerNames.map(name => {
+				const registrations = Math.round(randomBetween(120, 1200));
+				const dealAmount = Math.round(randomBetween(300_000, 8_000_000));
+				const compositeScore = Math.round(registrations * 0.45 + (dealAmount / 10000) * 0.55 + randomBetween(0, 80));
+				return { name, registrations, dealAmount, compositeScore };
+			});
+
+			// Provinces data for map
+			const provinces = [
+				'北京','天津','上海','重庆','河北','山西','辽宁','吉林','黑龙江','江苏','浙江','安徽','福建','江西','山东','河南','湖北','湖南','广东','广西','海南','四川','贵州','云南','陕西','甘肃','青海','内蒙古','宁夏','新疆','西藏'
+			];
+			const provinceData = provinces.map(name => {
+				const leads = Math.round(randomBetween(400, 9000));
+				const calls = Math.round(leads * randomBetween(0.8, 2.2));
+				const cRate = clamp(randomBetween(0.22, 0.68), 0, 1);
+				const registrations = Math.round(leads * cRate * randomBetween(0.18, 0.42));
+				return { name, leads, calls, connectRate: cRate, registrations };
+			});
+
+			return {
+				kpis: { insuredAmount, cancelledAmount, claimsAmount },
+				productShare,
+				crm: { outboundTotal, connectRate, durationBuckets },
+				insuredTrend: { hours, today, yesterday, ma7 },
+				sellers,
+				provinces: provinceData
+			};
+		}
+
+		// Initialize charts
+		function initCharts() {
+			chartProductShare = echarts.init(document.getElementById('chart-product-share'));
+			chartDuration = echarts.init(document.getElementById('chart-duration'));
+			chartTrend = echarts.init(document.getElementById('chart-insured-trend'));
+			chartRanking = echarts.init(document.getElementById('chart-ranking'));
+			chartChina = echarts.init(document.getElementById('chart-china-map'));
+		}
+
+		// Update KPI text
+		function updateKPIs(data) {
+			document.getElementById('kpi-insured').textContent = formatCurrency(data.kpis.insuredAmount);
+			document.getElementById('kpi-cancelled').textContent = formatCurrency(data.kpis.cancelledAmount);
+			document.getElementById('kpi-claims').textContent = formatCurrency(data.kpis.claimsAmount);
+			document.getElementById('kpi-outbound').textContent = formatNumber(data.crm.outboundTotal);
+			document.getElementById('kpi-connect-rate').textContent = formatPercent(data.crm.connectRate, 1);
+		}
+
+		// Render charts
+		function renderProductShare(data) {
+			const option = {
+				color: ['#00c2ff','#29f0b4','#ffd166','#fb8c00','#ab47bc','#ef5350'],
+				tooltip: {
+					trigger: 'item',
+					formatter: params => `${params.marker}${params.name}<br/>单量：${formatNumber(params.value)}<br/>占比：${formatPercent(params.data.percent, 1)}`
+				},
+				legend: { type: 'scroll', top: 4, right: 6, textStyle: { color: '#cfe3ff' } },
+				series: [
+					{
+						type: 'pie',
+						radius: ['38%','65%'],
+						center: ['38%','58%'],
+						avoidLabelOverlap: true,
+						itemStyle: { borderColor: '#0b1220', borderWidth: 2 },
+						label: { color: '#d7e6ff', formatter: '{b}\n{d}%' },
+						labelLine: { lineStyle: { color: 'rgba(200,220,255,0.5)' } },
+						data: data.productShare
+					}
+				]
+			};
+			chartProductShare.setOption(option);
+		}
+
+		function renderDuration(data) {
+			const buckets = ['≤30秒','30秒-1分钟','1-5分钟','≥5分钟'];
+			const option = {
+				color: ['#29f0b4','#00c2ff','#ffd166','#ef5350'],
+				tooltip: { trigger: 'item', formatter: p => `${p.marker}${p.name}<br/>占比：${formatPercent(p.value, 1)}` },
+				legend: { bottom: 0, textStyle: { color: '#cfe3ff' } },
+				series: [{
+					type: 'pie',
+					radius: ['45%','68%'],
+					center: ['50%','50%'],
+					itemStyle: { borderColor: '#0b1220', borderWidth: 2 },
+					label: { color: '#d7e6ff', formatter: '{b}\n{d}%' },
+					data: buckets.map((name, i) => ({ name, value: data.crm.durationBuckets[i] }))
+				}]
+			};
+			chartDuration.setOption(option);
+		}
+
+		function renderTrend(data) {
+			const option = {
+				grid: { left: 40, right: 24, top: 28, bottom: 26 },
+				tooltip: { trigger: 'axis' },
+				legend: { top: 0, textStyle: { color: '#cfe3ff' } },
+				xAxis: { type: 'category', data: data.insuredTrend.hours, axisLabel: { color: '#b9c8dd' }, axisLine: { lineStyle: { color: '#2f3b57' } } },
+				yAxis: { type: 'value', axisLabel: { color: '#b9c8dd' }, splitLine: { lineStyle: { color: 'rgba(200,220,255,0.08)' } } },
+				series: [
+					{ name: '今天', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { width: 3, color: '#00c2ff' }, areaStyle: { color: 'rgba(0,194,255,0.12)' }, data: data.insuredTrend.today },
+					{ name: '昨天', type: 'line', smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { width: 2, color: '#ffd166' }, areaStyle: { color: 'rgba(255,209,102,0.10)' }, data: data.insuredTrend.yesterday },
+					{ name: '七日均线', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2, type: 'dashed', color: '#29f0b4' }, data: data.insuredTrend.ma7 }
+				]
+			};
+			chartTrend.setOption(option);
+		}
+
+		function renderRanking(data, metricKey, metricLabel) {
+			const sorted = [...data.sellers].sort((a,b) => b[metricKey] - a[metricKey]).slice(0, 5).reverse();
+			const names = sorted.map(s => s.name);
+			const values = sorted.map(s => s[metricKey]);
+			const isCurrency = metricKey === 'dealAmount';
+			const color = metricKey === 'compositeScore' ? '#00c2ff' : (metricKey === 'registrations' ? '#29f0b4' : '#ffd166');
+
+			document.getElementById('ranking-metric').textContent = metricLabel;
+
+			const option = {
+				grid: { left: 100, right: 24, top: 24, bottom: 24 },
+				xAxis: { type: 'value', axisLabel: { color: '#b9c8dd' }, splitLine: { lineStyle: { color: 'rgba(200,220,255,0.08)' } } },
+				yAxis: { type: 'category', inverse: true, data: names, axisLabel: { color: '#cfe3ff' }, axisTick: { show: false }, axisLine: { show: false } },
+				tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: params => {
+					const p = params[0];
+					return `${p.name}<br/>${metricLabel}：${isCurrency ? formatCurrency(p.value) : formatNumber(p.value)}`;
+				}},
+				series: [{
+					type: 'bar',
+					data: values,
+					barWidth: 18,
+					itemStyle: {
+						color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+							{ offset: 0, color: color },
+							{ offset: 1, color: 'rgba(255,255,255,0.15)' }
+						])
+					},
+					label: { show: true, position: 'right', color: '#e8f3ff', formatter: p => isCurrency ? formatCurrency(p.value) : formatNumber(p.value) }
+				}]
+			};
+			chartRanking.setOption(option);
+		}
+
+		function renderChinaMap(geojson, data) {
+			echarts.registerMap('china', geojson);
+			const maxLeads = Math.max(...data.provinces.map(p => p.leads));
+			const seriesData = data.provinces.map(p => ({ name: p.name, value: p.leads, _meta: p }));
+
+			const option = {
+				visualMap: {
+					min: 0,
+					max: Math.max(5000, maxLeads),
+					left: 20,
+					bottom: 26,
+					text: ['高','低'],
+					inRange: { color: ['#152238','#0c3b5e','#0e73a7','#00c2ff','#29f0b4'] },
+					textStyle: { color: '#cfe3ff' }
+				},
+				tooltip: { formatter: function (params) {
+					const d = params.data && params.data._meta ? params.data._meta : { leads: 0, calls: 0, connectRate: 0, registrations: 0 };
+					return `${params.name}<br/>线索：${formatNumber(d.leads)}<br/>拨打：${formatNumber(d.calls)}<br/>接通率：${formatPercent(d.connectRate, 1)}<br/>注册量：${formatNumber(d.registrations)}`;
+				}},
+				geo: {
+					map: 'china',
+					roam: true,
+					label: { show: false },
+					itemStyle: { areaColor: '#142033', borderColor: 'rgba(0,194,255,0.35)', borderWidth: 1 },
+					emphasis: { itemStyle: { areaColor: '#1b3b5a' } }
+				},
+				series: [
+					{
+						name: '线索',
+						type: 'map',
+						map: 'china',
+						roam: true,
+						data: seriesData,
+						label: { show: false },
+						itemStyle: { borderColor: 'rgba(0,194,255,0.35)', borderWidth: 1 },
+						emphasis: { label: { show: true, color: '#e8f3ff' }, itemStyle: { areaColor: '#1b3b5a' } }
+					}
+				]
+			};
+			chartChina.setOption(option);
+		}
+
+		// Update China map series only (after new data)
+		function updateChinaMapData(data) {
+			const seriesData = data.provinces.map(p => ({ name: p.name, value: p.leads, _meta: p }));
+			const maxLeads = Math.max(...data.provinces.map(p => p.leads));
+			chartChina.setOption({
+				visualMap: { max: Math.max(5000, maxLeads) },
+				series: [{ data: seriesData }]
+			});
+		}
+
+		// Resize handling
+		function bindResize() {
+			window.addEventListener('resize', () => {
+				chartProductShare && chartProductShare.resize();
+				chartDuration && chartDuration.resize();
+				chartTrend && chartTrend.resize();
+				chartRanking && chartRanking.resize();
+				chartChina && chartChina.resize();
+			});
+		}
+
+		// Rotation for ranking chart
+		let rotationTimer = null;
+		function startRankingRotation(data) {
+			if (rotationTimer) clearInterval(rotationTimer);
+			rotationTimer = setInterval(() => {
+				currentRankingMetricIndex = (currentRankingMetricIndex + 1) % rankingMetrics.length;
+				const { key, label } = rankingMetrics[currentRankingMetricIndex];
+				renderRanking(data, key, label);
+			}, 5000);
+		}
+
+		// Periodic refresh
+		let refreshTimer = null;
+		function startPeriodicRefresh(state) {
+			if (refreshTimer) clearInterval(refreshTimer);
+			refreshTimer = setInterval(() => {
+				const newData = generateMockData();
+				state.data = newData;
+				updateKPIs(newData);
+				renderProductShare(newData);
+				renderDuration(newData);
+				renderTrend(newData);
+				const metric = rankingMetrics[currentRankingMetricIndex];
+				renderRanking(newData, metric.key, metric.label);
+				updateChinaMapData(newData);
+			}, 10000);
+		}
+
+		// Fetch geojson for China map
+		async function loadChinaGeojson() {
+			// Using Aliyun Datav public geojson service
+			const url = 'https://geo.datav.aliyun.com/areas_v3/bound/geojson?code=100000_full';
+			const res = await fetch(url, { cache: 'force-cache' }).catch(() => null);
+			if (!res || !res.ok) throw new Error('地图数据加载失败');
+			return res.json();
+		}
+
+		async function bootstrap() {
+			initCharts();
+			bindResize();
+
+			const state = { data: generateMockData(), geojson: null };
+			updateKPIs(state.data);
+			renderProductShare(state.data);
+			renderDuration(state.data);
+			renderTrend(state.data);
+			renderRanking(state.data, rankingMetrics[0].key, rankingMetrics[0].label);
+			startRankingRotation(state.data);
+			startPeriodicRefresh(state);
+
+			try {
+				const geojson = await loadChinaGeojson();
+				state.geojson = geojson;
+				renderChinaMap(geojson, state.data);
+			} catch (err) {
+				console.error(err);
+				const container = document.getElementById('chart-china-map');
+				container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#9fb3c8;">地图加载失败，请检查网络</div>';
+			}
+		}
+
+		bootstrap();
+	</script>
+</body>
+</html>
+
